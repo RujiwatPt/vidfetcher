@@ -4,6 +4,7 @@ export interface HTMLRewriterElement {
   readonly tagName: string;
   getAttribute(name: string): string | null;
   hasAttribute(name: string): boolean;
+  onEndTag?(callback: () => void): void;
   setAttribute(name: string, value: string): this;
   removeAttribute(name: string): this;
   before(content: string, options?: { html?: boolean }): this;

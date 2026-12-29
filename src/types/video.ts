@@ -6,7 +6,8 @@ export type VideoSourceType =
   | 'schema_jsonld'
   | 'script_manifest'
   | 'iframe_embed'
-  | 'anchor_link';
+  | 'anchor_link'
+  | 'direct_url';
 
 export type VideoFormat =
   | 'mp4'
@@ -59,6 +60,7 @@ export interface PageMetadata {
 
 export interface ProbeResult {
   url: string;
+  finalUrl?: string;
   status: number;
   statusText: string;
   contentType?: string;

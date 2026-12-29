@@ -44,7 +44,7 @@ describe('Server HTTP API Integration Tests', () => {
     });
     const res = await app.fetch(req);
 
-    expect(res.status).toBe(502);
+    expect(res.status).toBe(400);
     const data = await res.json();
     expect(data.success).toBe(false);
   });

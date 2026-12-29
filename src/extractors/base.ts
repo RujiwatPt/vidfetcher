@@ -20,10 +20,18 @@ export class ExtractorUtils {
   public static resolveUrl(rawUrl: string | null | undefined, baseUrl: string): string | null {
     if (!rawUrl) return null;
 
-    let trimmed = rawUrl.trim();
-    if (!trimmed || trimmed.startsWith('javascript:') || trimmed.startsWith('data:') || trimmed.startsWith('#')) {
+    let trimmed = decodeHtmlEntities(rawUrl.trim());
+    if (
+      !trimmed ||
+      trimmed.startsWith('#') ||
+      /^(javascript|data|blob|mailto|tel|about|file):/i.test(trimmed)
+    ) {
       return null;
     }
+
+    // Strip wrapping quotes left over from sloppy markup
+    trimmed = trimmed.replace(/^["']+|["']+$/g, '').trim();
+    if (!trimmed) return null;
 
     // Unescape backslashes (common in JS payloads and JSON strings)
     trimmed = trimmed.replace(/\\\//g, '/').replace(/\\u002F/gi, '/');
@@ -141,4 +149,17 @@ export class ExtractorUtils {
     }
     return fallback || 'Video Stream';
   }
+}
+
+/** Decodes the HTML entities commonly found in URLs inside markup and inline JSON. */
+export function decodeHtmlEntities(value: string): string {
+  if (!value.includes('&')) return value;
+  return value
+    .replace(/&amp;/gi, '&')
+    .replace(/&#0*38;/g, '&')
+    .replace(/&#x0*26;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*47;/g, '/')
+    .replace(/&#x0*2f;/gi, '/')
+    .replace(/&sol;/gi, '/');
 }

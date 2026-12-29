@@ -5,7 +5,7 @@ import type {
   RawInspectorData,
   VideoCandidate
 } from '../types/video.ts';
-import { type IExtractor, ExtractorUtils } from './base.ts';
+import { type IExtractor, ExtractorUtils, decodeHtmlEntities } from './base.ts';
 import { HTML5VideoExtractor } from './html5-extractor.ts';
 import { MetaTagExtractor } from './meta-extractor.ts';
 import { JsonLdExtractor } from './jsonld-extractor.ts';
@@ -45,18 +45,31 @@ export class VideoExtractionPipeline {
     let baseHref: string | undefined;
 
     let inTitle = false;
+    let titleDone = false;
+    let svgDepth = 0;
+    let ogTitle: string | undefined;
 
     const rewriter = new HTMLRewriter()
+      .on('svg', {
+        element(el) {
+          svgDepth++;
+          el.onEndTag?.(() => {
+            svgDepth = Math.max(0, svgDepth - 1);
+          });
+        }
+      })
       .on('title', {
         element() {
-          inTitle = true;
+          // Only the first document <title>; ignore <title> inside inline SVG icons
+          inTitle = !titleDone && svgDepth === 0;
         },
         text(chunk) {
           if (inTitle) {
             title += chunk.text;
           }
-          if (chunk.lastInTextNode) {
+          if (chunk.lastInTextNode && inTitle) {
             inTitle = false;
+            if (title.trim()) titleDone = true;
           }
         }
       })
@@ -74,7 +87,7 @@ export class VideoExtractionPipeline {
 
           if (!content) return;
 
-          if (prop === 'og:title' && !title) title = content;
+          if (prop === 'og:title' && !ogTitle) ogTitle = content;
           if (prop === 'og:description' || name === 'description') {
             if (!description) description = content;
           }
@@ -115,8 +128,8 @@ export class VideoExtractionPipeline {
     const metadata: PageMetadata = {
       requestedUrl,
       finalUrl,
-      title: title.trim() || new URL(finalUrl).hostname,
-      description: description?.trim(),
+      title: decodeTextEntities(title.trim() || ogTitle?.trim() || '') || new URL(finalUrl).hostname,
+      description: description ? decodeTextEntities(description.trim()) : undefined,
       favicon: resolvedFavicon,
       thumbnail: resolvedThumbnail,
       siteName,
@@ -148,6 +161,7 @@ export class VideoExtractionPipeline {
     videos: VideoCandidate[];
     stats: ExtractionStats;
     rawInspector: RawInspectorData;
+    warnings: string[];
   }> {
     const startTime = performance.now();
 
@@ -159,21 +173,40 @@ export class VideoExtractionPipeline {
       scriptMatches: []
     };
 
-    // 1. Extract metadata and context
-    const { metadata, context } = await this.extractPageMetadata(
-      html,
-      requestedUrl,
-      finalUrl,
-      statusCode,
-      contentType
-    );
+    // 1. Extract metadata and context (fall back to URL-derived metadata if parsing fails)
+    let metadata: PageMetadata;
+    let context: ExtractorContext;
+    try {
+      ({ metadata, context } = await this.extractPageMetadata(html, requestedUrl, finalUrl, statusCode, contentType));
+    } catch (err) {
+      let hostname = finalUrl;
+      try {
+        hostname = new URL(finalUrl).hostname;
+      } catch {
+        // keep raw
+      }
+      metadata = {
+        requestedUrl,
+        finalUrl,
+        title: hostname,
+        statusCode,
+        contentType,
+        fetchedAt: new Date().toISOString()
+      };
+      context = { baseUrl: finalUrl, documentTitle: hostname };
+    }
 
     // 2. Run all extractors concurrently
+    const warnings: string[] = [];
     const extractorPromises = this.extractors.map((extractor) =>
-      Promise.resolve(extractor.extract(html, context, rawInspector)).catch((err) => {
-        console.error(`Extractor "${extractor.name}" failed:`, err);
-        return [] as VideoCandidate[];
-      })
+      Promise.resolve()
+        .then(() => extractor.extract(html, context, rawInspector))
+        .then((res) => (Array.isArray(res) ? res.filter((c) => c && typeof c.url === 'string' && c.url) : []))
+        .catch((err) => {
+          console.error(`Extractor "${extractor.name}" failed:`, err);
+          warnings.push(`${extractor.name} failed: ${err instanceof Error ? err.message : String(err)}`);
+          return [] as VideoCandidate[];
+        })
     );
 
     const results = await Promise.all(extractorPromises);
@@ -200,7 +233,8 @@ export class VideoExtractionPipeline {
       metadata,
       videos: sortedVideos,
       stats,
-      rawInspector
+      rawInspector,
+      warnings
     };
   }
 
@@ -291,4 +325,23 @@ export class VideoExtractionPipeline {
       return 0;
     });
   }
+}
+
+/** Decodes common named and numeric entities in text content (titles, descriptions). */
+function decodeTextEntities(value: string): string {
+  if (!value.includes('&')) return value;
+  return decodeHtmlEntities(value)
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&apos;/gi, "'")
+    .replace(/&#0*39;/g, "'")
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&#(\d+);/g, (m, d) => {
+      const code = Number(d);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => {
+      const code = parseInt(h, 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+    });
 }

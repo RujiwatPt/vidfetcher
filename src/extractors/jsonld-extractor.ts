@@ -31,14 +31,15 @@ export class JsonLdExtractor implements IExtractor {
     await response.text();
 
     for (const raw of jsonBlocks) {
+      const parsed = parseJsonLd(raw);
+      if (parsed === undefined) continue;
+      if (rawInspector) {
+        rawInspector.jsonLdObjects.push(parsed);
+      }
       try {
-        const parsed = JSON.parse(raw);
-        if (rawInspector) {
-          rawInspector.jsonLdObjects.push(parsed);
-        }
         this.traverseObject(parsed, context, candidates);
       } catch {
-        // Silently skip malformed JSON blocks
+        // Ignore unexpected shapes inside otherwise valid JSON
       }
     }
 
@@ -75,7 +76,8 @@ export class JsonLdExtractor implements IExtractor {
       (t) => typeof t === 'string' && (t.toLowerCase() === 'videoobject' || t.toLowerCase() === 'clip')
     );
 
-    const contentUrl = typeof record.contentUrl === 'string' ? record.contentUrl : undefined;
+    const contentUrls = collectUrls(record.contentUrl);
+    const contentUrl = contentUrls[0];
     const embedUrl = typeof record.embedUrl === 'string' ? record.embedUrl : undefined;
 
     if (isVideoObject || contentUrl || embedUrl) {
@@ -88,7 +90,8 @@ export class JsonLdExtractor implements IExtractor {
       if (typeof record.thumbnailUrl === 'string') {
         thumbUrl = record.thumbnailUrl;
       } else if (Array.isArray(record.thumbnailUrl) && record.thumbnailUrl.length > 0) {
-        thumbUrl = String(record.thumbnailUrl[0]);
+        const first = record.thumbnailUrl[0];
+        thumbUrl = typeof first === 'string' ? first : first && typeof first === 'object' && typeof (first as Record<string, unknown>).url === 'string' ? ((first as Record<string, unknown>).url as string) : undefined;
       } else if (typeof record.thumbnail === 'string') {
         thumbUrl = record.thumbnail;
       } else if (record.thumbnail && typeof record.thumbnail === 'object') {
@@ -103,7 +106,7 @@ export class JsonLdExtractor implements IExtractor {
       const resolvedThumb = thumbUrl ? ExtractorUtils.resolveUrl(thumbUrl, context.baseUrl) : undefined;
 
       // 1. If direct contentUrl exists
-      if (contentUrl) {
+      for (const contentUrl of contentUrls) {
         const resolved = ExtractorUtils.resolveUrl(contentUrl, context.baseUrl);
         if (resolved) {
           const format = ExtractorUtils.inferFormat(resolved);
@@ -155,4 +158,40 @@ export class JsonLdExtractor implements IExtractor {
       }
     }
   }
+}
+
+/**
+ * Parses a JSON-LD block defensively: strips HTML comments / CDATA wrappers some CMSs emit,
+ * and falls back to removing trailing commas. Returns undefined when unparseable.
+ */
+export function parseJsonLd(raw: string): unknown {
+  let text = raw.trim();
+  text = text.replace(/^<!--/, '').replace(/-->$/, '');
+  text = text.replace(/^\/\*\s*<!\[CDATA\[\s*\*\//, '').replace(/\/\*\s*\]\]>\s*\*\/$/, '');
+  text = text.replace(/^\/\/\s*<!\[CDATA\[/, '').replace(/\/\/\s*\]\]>$/, '');
+  text = text.replace(/^<!\[CDATA\[/, '').replace(/\]\]>$/, '').trim();
+  try {
+    return JSON.parse(text);
+  } catch {
+    // fall through
+  }
+  try {
+    return JSON.parse(text.replace(/,\s*([}\]])/g, '$1'));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Normalizes string | string[] | {url|contentUrl} | {@id} URL values into a list of strings. */
+function collectUrls(value: unknown): string[] {
+  if (!value) return [];
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.flatMap((v) => collectUrls(v));
+  if (typeof value === 'object') {
+    const rec = value as Record<string, unknown>;
+    if (typeof rec.url === 'string') return [rec.url];
+    if (typeof rec.contentUrl === 'string') return [rec.contentUrl];
+    if (typeof rec['@id'] === 'string' && /^https?:/i.test(rec['@id'] as string)) return [rec['@id'] as string];
+  }
+  return [];
 }

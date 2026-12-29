@@ -6,3 +6,6 @@ compatibility_flags = ["nodejs_compat"]
 [assets]
 directory = "./public"
 binding = "ASSETS"
+
+# Required by `wrangler preview` (Workers Builds preview deploys). Can stay empty.
+[previews]

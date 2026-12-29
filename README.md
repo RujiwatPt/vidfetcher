@@ -21,7 +21,7 @@ A modern, high-performance web application that extracts video stream and downlo
   - Native HTML5 video player for MP4, WebM.
   - Integrated HLS.js engine enabling live and VOD `.m3u8` stream playback directly inside the card in all modern browsers.
   - Inline preview for YouTube and Vimeo iframes.
-- **Bypass CORS & Anti-Hotlink Protection via Streaming Proxy**:
+- **Streaming Proxy for Cross-Origin Playback & Downloads**:
   - `/api/proxy?url=...&referer=...&download=1` streams video files with the original website's `Referer` and proper `Content-Disposition: attachment; filename="..."` headers so users can download directly to disk without cross-origin blocks.
   - Supports HTTP `Range` headers for seeking during playback.
 - **Real-Time Stream Diagnostics Modal**:
@@ -31,7 +31,6 @@ A modern, high-performance web application that extracts video stream and downlo
 - **Polished Modern UI**:
   - Dark and Light mode toggle (persisted in localStorage).
   - One-click "Paste from Clipboard".
-  - Quick test preset buttons.
   - Recent lookups history bar.
   - Toast copy notifications.
 
@@ -121,12 +120,27 @@ bun run typecheck
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/api/fetch` | Extracts video streams from given URL `{ url: string }` |
+| `POST` | `/api/fetch` | Extracts video streams from given URL `{ url: string }` (also `GET /api/fetch?url=...`). Add `?refresh=1` to bypass the 60s result cache. |
 | `GET` | `/api/probe?url=...&referer=...` | Probes upstream stream headers, Content-Type, file size, status |
 | `GET` | `/api/proxy?url=...&referer=...&download=1` | Proxies media stream / downloads video with CORS & referer bypass |
 | `GET` | `/api/health` | Healthcheck returning server uptime and status |
 
 ---
+
+### Error format
+
+API errors are JSON: `{ "success": false, "error": "human readable message", "code": "MACHINE_CODE" }`.
+Codes include `URL_REQUIRED`, `INVALID_URL`, `UNSUPPORTED_PROTOCOL`, `PRIVATE_ADDRESS_BLOCKED`, `INVALID_JSON`, `INVALID_BODY`, `PAGE_NOT_FOUND`, `ACCESS_DENIED`, `UPSTREAM_TIMEOUT` (HTTP 504), `UPSTREAM_RETRYABLE`, `RESPONSE_TOO_LARGE`, `UNSUPPORTED_CONTENT_TYPE` (HTTP 415) and `METHOD_NOT_ALLOWED` (HTTP 405).
+
+### Reliability notes
+
+- Scheme-less input such as `example.com/watch` is normalized to `https://example.com/watch`; surrounding quotes and angle brackets are stripped.
+- Upstream page fetches time out after 15s and retry up to twice (with backoff) on network errors and transient 408/429/5xx responses.
+- Pages larger than 10 MB are rejected, and non-HTML, non-media content types return a clear error.
+- A URL that points directly at a video file or HLS/DASH manifest is returned as a single direct stream.
+- Requests to loopback, private and link-local addresses are refused (SSRF protection).
+- HLS playlists served through `/api/proxy` are rewritten so variant playlists, segments, keys and init segments also load through the proxy.
+- Successful extractions are cached in memory for 60 seconds per isolate.
 
 ## 📄 License
 
