@@ -1,142 +1,174 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="VideoFetcher finds video stream and download links on a web page: HTML5 video, OpenGraph, JSON-LD, HLS and DASH manifests, and embedded players.">
+  <meta name="theme-color" content="#0b0f1a" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)">
   <title>VideoFetcher - Universal Web Video Stream Extractor</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script>
+    // Apply the saved theme before first paint to avoid a flash. Falls back to the OS preference.
+    (function () {
+      try {
+        var t = localStorage.getItem('videofetcher_theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/app.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <!-- HLS.js for direct M3U8 streaming playback in modern browsers -->
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.8/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.8/dist/hls.min.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#urlInput">Skip to URL input</a>
   <div class="app-layout">
-    <!-- Header -->
     <header class="navbar">
-      <div class="nav-brand">
-        <div class="logo-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="5 3 19 12 5 21 5 3"></polygon>
-          </svg>
+      <div class="navbar-inner">
+        <a class="nav-brand" href="/" aria-label="VideoFetcher home">
+          <span class="logo-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="6 4 19 12 6 20 6 4" fill="currentColor"></polygon>
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">VideoFetcher</span>
+            <span class="badge version-badge">v1.1</span>
+          </span>
+        </a>
+        <div class="nav-actions">
+          <div id="apiStatus" class="status-indicator" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span class="status-label">Checking…</span>
+          </div>
+          <button id="themeToggleBtn" class="btn btn-icon" type="button" title="Toggle theme" aria-label="Toggle color theme">
+            <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4.5"></circle>
+              <line x1="12" y1="2" x2="12" y2="4.5"></line>
+              <line x1="12" y1="19.5" x2="12" y2="22"></line>
+              <line x1="4.2" y1="4.2" x2="5.9" y2="5.9"></line>
+              <line x1="18.1" y1="18.1" x2="19.8" y2="19.8"></line>
+              <line x1="2" y1="12" x2="4.5" y2="12"></line>
+              <line x1="19.5" y1="12" x2="22" y2="12"></line>
+              <line x1="4.2" y1="19.8" x2="5.9" y2="18.1"></line>
+              <line x1="18.1" y1="5.9" x2="19.8" y2="4.2"></line>
+            </svg>
+            <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
         </div>
-        <div class="brand-text">
-          <h1>VideoFetcher</h1>
-          <span class="badge version-badge">v1.0</span>
-        </div>
-      </div>
-      <div class="nav-actions">
-        <div id="apiStatus" class="status-indicator">
-          <span class="status-dot"></span>
-          <span class="status-label">Online</span>
-        </div>
-        <button id="themeToggleBtn" class="btn btn-icon" title="Toggle Theme" aria-label="Toggle Theme">
-          <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="5"></circle>
-            <line x1="12" y1="1" x2="12" y2="3"></line>
-            <line x1="12" y1="21" x2="12" y2="23"></line>
-            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-            <line x1="1" y1="12" x2="3" y2="12"></line>
-            <line x1="21" y1="12" x2="23" y2="12"></line>
-            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-          </svg>
-          <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
-        </button>
       </div>
     </header>
 
-    <!-- Main Content Container -->
     <main class="container">
-      <!-- Hero / Input Section -->
-      <section class="hero-section">
+      <section class="hero-section" aria-labelledby="heroTitle">
         <div class="hero-header">
-          <h2>Find & Extract Video Links From Any Website</h2>
-          <p>Inspects HTML tags, OpenGraph metadata, JSON-LD Schema, inline scripts, HLS manifests (.m3u8), and iframe players.</p>
+          <p class="eyebrow">Stream &amp; download link extractor</p>
+          <h2 id="heroTitle">Find video links on any web page</h2>
+          <p class="hero-sub">Paste a page URL. VideoFetcher scans HTML5 video, OpenGraph metadata, JSON-LD schema, inline scripts, HLS/DASH manifests and embedded players.</p>
         </div>
 
-        <div class="search-box">
-          <form id="fetchForm" class="search-form">
-            <div class="input-wrapper">
-              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-              </svg>
-              <input
-                type="url"
-                id="urlInput"
-                placeholder="Paste any website URL (e.g. https://example.com/watch...)"
-                required
-                autocomplete="off"
-              />
-              <button type="button" id="pasteBtn" class="btn btn-ghost paste-btn" title="Paste from clipboard">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+        <form id="fetchForm" class="search-form" novalidate>
+          <label for="urlInput" class="sr-only">Page URL</label>
+          <div class="input-wrapper">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7.5"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="text"
+              inputmode="url"
+              id="urlInput"
+              placeholder="example.com/watch/video or https://…"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              aria-describedby="urlHint urlError"
+            />
+            <div class="input-actions">
+              <button type="button" id="clearBtn" class="btn btn-icon-sm" title="Clear" aria-label="Clear URL" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+              <button type="button" id="pasteBtn" class="btn btn-ghost paste-btn" title="Paste from clipboard" aria-label="Paste URL from clipboard">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
                   <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
                 </svg>
-                <span>Paste</span>
+                <span class="paste-label">Paste</span>
               </button>
             </div>
-            <button type="submit" id="submitBtn" class="btn btn-primary submit-btn">
-              <span class="btn-text">Fetch Videos</span>
-              <span class="spinner" style="display: none;"></span>
-            </button>
-          </form>
-        </div>
+          </div>
+          <button type="submit" id="submitBtn" class="btn btn-primary submit-btn">
+            <span class="btn-text">Fetch Videos</span>
+            <span class="spinner" aria-hidden="true" hidden></span>
+          </button>
+        </form>
+        <p id="urlHint" class="url-hint">Tip: a bare domain works too, <kbd>https://</kbd> is added automatically. Press <kbd>Enter</kbd> to fetch.</p>
+        <p id="urlError" class="url-error" role="alert" hidden></p>
       </section>
 
-      <!-- History Bar -->
-      <section id="historySection" class="history-section" style="display: none;">
+      <section id="historySection" class="history-section" aria-label="Recent lookups" hidden>
         <div class="history-header">
-          <span>Recent lookups:</span>
-          <button id="clearHistoryBtn" class="btn-link">Clear</button>
+          <span>Recent lookups</span>
+          <button id="clearHistoryBtn" class="btn-link" type="button">Clear</button>
         </div>
         <div id="historyList" class="history-list"></div>
       </section>
 
-      <!-- Loading State -->
-      <div id="loadingState" class="card loading-card" style="display: none;">
-        <div class="loading-content">
-          <div class="radar-spinner"></div>
-          <div class="loading-text">
-            <h3>Analyzing HTML & Scripts...</h3>
-            <p id="loadingStatusText">Fetching webpage content and executing video detection pipeline</p>
+      <div id="loadingState" class="loading-state" role="status" aria-live="polite" hidden>
+        <div class="skeleton-summary card">
+          <div class="skeleton sk-line sk-w60"></div>
+          <div class="skeleton sk-line sk-w40"></div>
+          <div class="skeleton-stats">
+            <div class="skeleton sk-stat"></div>
+            <div class="skeleton sk-stat"></div>
+            <div class="skeleton sk-stat"></div>
+            <div class="skeleton sk-stat"></div>
           </div>
         </div>
+        <div class="skeleton-grid">
+          <div class="card skeleton-card"><div class="skeleton sk-media"></div><div class="skeleton sk-line sk-w40"></div><div class="skeleton sk-line sk-w80"></div><div class="skeleton sk-line sk-w60"></div></div>
+          <div class="card skeleton-card"><div class="skeleton sk-media"></div><div class="skeleton sk-line sk-w40"></div><div class="skeleton sk-line sk-w80"></div><div class="skeleton sk-line sk-w60"></div></div>
+          <div class="card skeleton-card"><div class="skeleton sk-media"></div><div class="skeleton sk-line sk-w40"></div><div class="skeleton sk-line sk-w80"></div><div class="skeleton sk-line sk-w60"></div></div>
+        </div>
+        <p id="loadingStatusText" class="loading-caption">Fetching the page and scanning for video streams…</p>
       </div>
 
-      <!-- Error State -->
-      <div id="errorState" class="card error-card" style="display: none;">
-        <div class="error-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <div id="errorState" class="card error-card" role="alert" hidden>
+        <div class="error-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <circle cx="12" cy="12" r="10"></circle>
             <line x1="12" y1="8" x2="12" y2="12"></line>
             <line x1="12" y1="16" x2="12.01" y2="16"></line>
           </svg>
         </div>
         <div class="error-content">
-          <h3 id="errorTitle">Fetch Failed</h3>
+          <h3 id="errorTitle">Fetch failed</h3>
           <p id="errorMessage">Unable to fetch webpage content.</p>
         </div>
+        <button id="retryBtn" class="btn btn-secondary" type="button" hidden>Try again</button>
       </div>
 
-      <!-- Results View -->
-      <section id="resultsSection" class="results-section" style="display: none;">
-        <!-- Page Summary Card -->
+      <section id="resultsSection" class="results-section" aria-live="polite" hidden>
         <div class="card page-summary-card">
           <div class="summary-header">
             <div class="summary-title-col">
               <div class="page-title-row">
-                <img id="pageFavicon" src="" alt="" class="favicon" onerror="this.style.display='none'">
+                <img id="pageFavicon" src="" alt="" class="favicon" hidden>
                 <h2 id="pageTitle" class="page-title">Page Title</h2>
               </div>
               <a id="pageLink" href="#" target="_blank" rel="noopener noreferrer" class="final-url-link">
                 <span id="pageFinalUrl">https://...</span>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" aria-hidden="true">
                   <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
                   <polyline points="15 3 21 3 21 9"></polyline>
                   <line x1="10" y1="14" x2="21" y2="3"></line>
@@ -144,8 +176,15 @@
               </a>
             </div>
             <div class="summary-actions">
-              <button id="downloadAllBtn" class="btn btn-secondary download-all-btn" title="Download text file with all discovered video links">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+              <button id="refreshBtn" class="btn btn-secondary" type="button" title="Fetch the page again, bypassing the short-lived cache">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
+                  <polyline points="23 4 23 10 17 10"></polyline>
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+                <span>Refresh</span>
+              </button>
+              <button id="downloadAllBtn" class="btn btn-secondary download-all-btn" type="button" title="Download text file with all discovered video links">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                   <polyline points="7 10 12 15 17 10"></polyline>
                   <line x1="12" y1="15" x2="12" y2="3"></line>
@@ -156,16 +195,16 @@
           </div>
 
           <p id="pageDescription" class="page-description"></p>
+          <p id="cacheNote" class="cache-note" hidden></p>
 
-          <!-- Statistics Badges -->
           <div class="stats-grid">
             <div class="stat-badge">
               <span class="stat-number" id="statTotal">0</span>
-              <span class="stat-label">Total Videos</span>
+              <span class="stat-label">Total videos</span>
             </div>
             <div class="stat-badge stat-playable">
               <span class="stat-number" id="statDirect">0</span>
-              <span class="stat-label">Direct Streams</span>
+              <span class="stat-label">Direct streams</span>
             </div>
             <div class="stat-badge stat-hls">
               <span class="stat-number" id="statHls">0</span>
@@ -177,37 +216,34 @@
             </div>
             <div class="stat-badge stat-speed">
               <span class="stat-number" id="statDuration">0ms</span>
-              <span class="stat-label">Scan Speed</span>
+              <span class="stat-label">Scan time</span>
             </div>
           </div>
         </div>
 
-        <!-- Filter / Tabs Row -->
         <div class="filter-row">
-          <div class="tabs-group">
-            <button class="tab-btn active" data-filter="all">All Videos (<span id="countAll">0</span>)</button>
-            <button class="tab-btn" data-filter="direct">Direct Playable (<span id="countDirect">0</span>)</button>
-            <button class="tab-btn" data-filter="hls">HLS / M3U8 (<span id="countHls">0</span>)</button>
-            <button class="tab-btn" data-filter="embeds">Embeds (<span id="countEmbeds">0</span>)</button>
-            <button class="tab-btn" data-filter="inspector">HTML Inspector</button>
+          <div class="tabs-group" role="tablist" aria-label="Filter results">
+            <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-filter="all">All <span class="tab-count" id="countAll">0</span></button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-filter="direct">Direct playable <span class="tab-count" id="countDirect">0</span></button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-filter="hls">HLS / M3U8 <span class="tab-count" id="countHls">0</span></button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-filter="embeds">Embeds <span class="tab-count" id="countEmbeds">0</span></button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-filter="inspector">HTML Inspector</button>
           </div>
         </div>
 
-        <!-- Video Candidate Grid -->
         <div id="videoCardsGrid" class="videos-grid"></div>
 
-        <!-- Raw Inspector Tab Content -->
-        <div id="rawInspectorPanel" class="card inspector-card" style="display: none;">
+        <div id="rawInspectorPanel" class="card inspector-card" hidden>
           <div class="inspector-header">
-            <h3>Raw HTML Extraction Tracing</h3>
-            <p>Direct view of elements, tags, and script matches found while parsing the webpage HTML.</p>
+            <h3>Raw HTML extraction trace</h3>
+            <p>Elements, tags and script matches found while parsing the page HTML.</p>
           </div>
-          <div class="inspector-tabs">
-            <button class="subtab-btn active" data-subtab="videos">HTML5 Videos (<span id="subtabVideoCount">0</span>)</button>
-            <button class="subtab-btn" data-subtab="meta">Meta Tags (<span id="subtabMetaCount">0</span>)</button>
-            <button class="subtab-btn" data-subtab="jsonld">JSON-LD (<span id="subtabJsonCount">0</span>)</button>
-            <button class="subtab-btn" data-subtab="scripts">Script Matches (<span id="subtabScriptCount">0</span>)</button>
-            <button class="subtab-btn" data-subtab="iframes">Iframes (<span id="subtabIframeCount">0</span>)</button>
+          <div class="inspector-tabs" role="tablist" aria-label="Inspector sections">
+            <button class="subtab-btn active" type="button" data-subtab="videos">HTML5 Videos (<span id="subtabVideoCount">0</span>)</button>
+            <button class="subtab-btn" type="button" data-subtab="meta">Meta Tags (<span id="subtabMetaCount">0</span>)</button>
+            <button class="subtab-btn" type="button" data-subtab="jsonld">JSON-LD (<span id="subtabJsonCount">0</span>)</button>
+            <button class="subtab-btn" type="button" data-subtab="scripts">Script Matches (<span id="subtabScriptCount">0</span>)</button>
+            <button class="subtab-btn" type="button" data-subtab="iframes">Iframes (<span id="subtabIframeCount">0</span>)</button>
           </div>
           <div id="inspectorContent" class="inspector-code-block">
             <pre><code id="inspectorCode">Select a subtab above to view raw inspection trace</code></pre>
@@ -216,20 +252,23 @@
       </section>
     </main>
 
-    <!-- Stream Inspection Modal -->
-    <div id="probeModal" class="modal" style="display: none;">
+    <footer class="site-footer">
+      <p>VideoFetcher only lists media that a page already exposes publicly. Please respect each site's terms and copyright.</p>
+    </footer>
+
+    <div id="probeModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="probeModalTitle" hidden>
       <div class="modal-backdrop" id="modalBackdrop"></div>
       <div class="modal-dialog">
         <div class="modal-header">
-          <h3>Stream Diagnostics & Headers</h3>
-          <button id="closeModalBtn" class="btn-close" aria-label="Close modal">&times;</button>
+          <h3 id="probeModalTitle">Stream diagnostics &amp; headers</h3>
+          <button id="closeModalBtn" class="btn-close" type="button" aria-label="Close dialog">&times;</button>
         </div>
         <div class="modal-body">
           <div id="probeLoading" class="modal-loading">
-            <div class="radar-spinner"></div>
-            <p>Probing media headers via HTTP HEAD/RANGE...</p>
+            <div class="radar-spinner" aria-hidden="true"></div>
+            <p>Probing media headers…</p>
           </div>
-          <div id="probeResults" style="display: none;">
+          <div id="probeResults" hidden>
             <div class="probe-metrics-grid">
               <div class="probe-metric">
                 <span class="metric-title">HTTP Status</span>
@@ -248,7 +287,7 @@
                 <span id="probeRanges" class="metric-value">Supported</span>
               </div>
             </div>
-            <h4>Response Headers</h4>
+            <h4>Response headers</h4>
             <div class="headers-code-block">
               <pre><code id="probeHeadersCode"></code></pre>
             </div>
@@ -256,24 +295,25 @@
         </div>
         <div class="modal-footer">
           <a id="modalDownloadBtn" href="#" class="btn btn-primary" download>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="7 10 12 15 17 10"></polyline>
               <line x1="12" y1="15" x2="12" y2="3"></line>
             </svg>
             Download Video
           </a>
-          <button id="closeModalFooterBtn" class="btn btn-secondary">Close</button>
+          <button id="closeModalFooterBtn" class="btn btn-secondary" type="button">Close</button>
         </div>
       </div>
     </div>
 
-    <!-- Toast Notification -->
-    <div id="toast" class="toast" style="display: none;">
-      <span id="toastMessage">Copied to clipboard!</span>
+    <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true">
+      <div id="toast" class="toast" hidden>
+        <span id="toastMessage">Copied to clipboard!</span>
+      </div>
     </div>
   </div>
 
-  <script src="/app.js"></script>
+  <script src="/app.js" defer></script>
 </body>
 </html>
